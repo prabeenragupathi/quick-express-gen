@@ -1,4 +1,4 @@
-import { NODE_ENV } from "@config/env";
+import { NODE_ENV } from "../config/env.js";
 
 export const errorHandler = (err, req, res, next) => {
   err.statusCode = err.statusCode || 500;

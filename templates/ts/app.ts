@@ -1,6 +1,6 @@
-import express, { Request, Response, Application } from "express";
+import express, { type Request, type Response, type Application } from "express";
 import cors from "cors";
-import { errorHandler } from "@utils/error";
+import { errorHandler } from "./utils/error.js";
 
 const app: Application = express();
 

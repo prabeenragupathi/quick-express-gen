@@ -1,6 +1,6 @@
 import express from "express";
 import cors from "cors";
-import { errorHandler } from "@utils/error";
+import { errorHandler } from "./utils/error.js";
 
 const app = express();
 

@@ -2,59 +2,10 @@
 
 import * as p from "@clack/prompts";
 import chalk from "chalk";
-import { createApp } from "../src/createApp.js";
-import path, { dirname } from "path";
-import fs from "fs/promises";
-import { fileURLToPath } from "url";
+import { readFile } from "node:fs/promises";
+import { createApp, DestinationExistsError } from "../src/createApp.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-const pkgRaw = await fs.readFile(path.join(__dirname, '../package.json'), 'utf-8');
-const pkg = JSON.parse(pkgRaw);
-
-
-// --- store cleanup info
-let projectPath = null;
-export let clackSpinner = null;
-let childProcess = null; // Optional: in case you use exec for npm install
-
-async function cleanOnInterrupt() {
-  if (clackSpinner) clackSpinner.stop("Project creation cancelled by user.");
-
-  if (childProcess) {
-    try {
-      childProcess.kill(); // if using spawn/exec
-    } catch (e) {
-      console.warn("Couldn't kill npm process:", e.message);
-    }
-  }
-
-  // Give time for system to release folder lock (especially on Windows)
-  await new Promise((r) => setTimeout(r, 500));
-
-  if (projectPath) {
-    try {
-      await fs.rm(projectPath, { recursive: true, force: true });
-      console.log(
-        chalk.yellow("\nProject creation cancelled. Cleanup complete.")
-      );
-    } catch (e) {
-      console.error(chalk.red("⚠️ Cleanup failed:"), e);
-    }
-  }
-
-  process.exit(1);
-}
-
-//! 🛑 Ctrl+C / force quit
-process.on("SIGINT", cleanOnInterrupt);
-process.on("SIGTERM", cleanOnInterrupt); // Linux friendly
-
-//? getting arguments values
 const rawArgs = process.argv.slice(2);
-
-//? flasg we have
 const flags = {
   version: rawArgs.includes("--version") || rawArgs.includes("-v"),
   help: rawArgs.includes("--help") || rawArgs.includes("-h"),
@@ -63,115 +14,104 @@ const flags = {
   noEslint: rawArgs.includes("--no-eslint"),
   noGit: rawArgs.includes("--no-git"),
 };
-
-const projectName = rawArgs.find(
-  (arg) => !arg.startsWith("-") && !arg.startsWith("--")
-);
-
-if (flags.version) {
-  console.log(`${chalk.green("create-xpress")} ${chalk.redBright("v"+pkg.version)}`);
-  process.exit(0);
-}
-
-if (flags.help) {
-  console.log(`
-    ${chalk.bold.green('Usage:')}
-      ${chalk.cyan('npx create-xpress')} ${chalk.yellow('[project-name]')} ${chalk.magenta('[options]')}
-    
-    ${chalk.bold.green('Options:')}
-      ${chalk.yellow('--typescript')}       ${chalk.white('Use TypeScript')}
-      ${chalk.yellow('--no-eslint')}         ${chalk.white('Skip ESLint config')}
-      ${chalk.yellow('--no-git')}             ${chalk.white('Don’t initialize Git')}
-      ${chalk.yellow('-y, --yes')}            ${chalk.white('Accept all defaults')}
-      ${chalk.yellow('-v, --version')}        ${chalk.white('Show version')}
-      ${chalk.yellow('-h, --help')}           ${chalk.white('Show help')}
-    `);
-  process.exit(0);
-}
+const projectName = rawArgs.find((arg) => !arg.startsWith("-"));
 
 async function main() {
-  //?handling defaults
+  if (flags.version) {
+    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf-8"));
+    console.log(`create-xpress v${pkg.version}`);
+    return;
+  }
+
+  if (flags.help) {
+    console.log(`Usage: npx create-xpress [project-name] [options]
+
+Options:
+  --typescript   Use TypeScript
+  --no-eslint    Skip ESLint setup
+  --no-git       Skip Git initialization
+  -y, --yes      Accept generator defaults (ESLint setup may still prompt)
+  -v, --version  Show version
+  -h, --help     Show help`);
+    return;
+  }
+
   const defaults = {
     projectName: projectName || "server",
     language: flags.typescript ? "ts" : "js",
-    eslint: flags.noEslint ? false : true,
-    git: flags.noGit ? false : true,
+    eslint: !flags.noEslint,
+    git: !flags.noGit,
   };
 
-  let response = {};
-
-  //? install with defaults
-  if (
-    flags.yes ||
-    (projectName && (flags.typescript || flags.noEslint || flags.noGit))
-  ) {
-    response = {};
-  }
-  else {
+  let answers = {};
+  if (!flags.yes && !(projectName && (flags.typescript || flags.noEslint || flags.noGit))) {
     p.intro(chalk.bgCyan.black(" 🚀 Create Xpress "));
-    
-    response = await p.group(
+    answers = await p.group(
       {
-        projectName: () => {
-          if (projectName) return Promise.resolve(projectName);
-          return p.text({
-            message: "Project name:",
-            initialValue: "server",
-          });
-        },
-        language: () =>
-          p.select({
-            message: "Choose language:",
-            options: [
-              { value: "ts", label: "TypeScript 🔵", hint: "recommended" },
-              { value: "js", label: "JavaScript 🟨" },
-            ],
-            initialValue: flags.typescript ? "ts" : "js",
-          }),
-        eslint: () =>
-          p.confirm({
-            message: "Include ESLint? 🧹",
-            initialValue: !flags.noEslint,
-          }),
-        git: () =>
-          p.confirm({
-            message: "Initialize Git? 🛠️",
-            initialValue: !flags.noGit,
-          }),
+        projectName: () => projectName ?? p.text({
+          message: "Project name:",
+          initialValue: defaults.projectName,
+        }),
+        language: () => p.select({
+          message: "Choose language:",
+          options: [
+            { value: "ts", label: "TypeScript" },
+            { value: "js", label: "JavaScript" },
+          ],
+          initialValue: defaults.language,
+        }),
+        eslint: () => p.confirm({ message: "Include ESLint?", initialValue: defaults.eslint }),
+        git: () => p.confirm({ message: "Initialize Git?", initialValue: defaults.git }),
       },
       {
-        onCancel: async () => {
+        onCancel: () => {
           p.cancel("Operation cancelled.");
-          await cleanOnInterrupt();
-          process.exit(0);
+          process.exit(130);
         },
-      }
+      },
     );
   }
 
-  const finalAnswers = {
-    projectName: projectName || response.projectName || defaults.projectName,
-    language: response.language || defaults.language,
-    eslint: typeof response.eslint === "boolean" ? response.eslint : defaults.eslint,
-    git: typeof response.git === "boolean" ? response.git : defaults.git,
+  const finalOptions = { ...defaults, ...answers };
+  finalOptions.projectName ||= defaults.projectName;
+  const controller = new AbortController();
+  let exitOnInterrupt;
+  const interrupt = (code) => {
+    exitOnInterrupt ??= code;
+    controller.abort();
   };
+  const onSigint = () => interrupt(130);
+  const onSigterm = () => interrupt(143);
+  process.on("SIGINT", onSigint);
+  process.on("SIGTERM", onSigterm);
 
-  clackSpinner = p.spinner();
-  clackSpinner.start("Scaffolding your Express app...");
-
+  const spinner = p.spinner({ cancelMessage: "Cancelling project creation...", onCancel: onSigint });
+  spinner.start("Scaffolding your Express app...");
   try {
-    projectPath = path.resolve(process.cwd(), finalAnswers.projectName);
-    await createApp(finalAnswers, clackSpinner);
-    clackSpinner.stop(chalk.green("Project created successfully! 🎉"));
-    
-    let nextSteps = `cd ${finalAnswers.projectName}\nnpm run dev`;
-    p.note(nextSteps, "Next steps:");
-    p.outro(chalk.cyan("Happy coding!"));
-  } catch (e) {
-    clackSpinner.stop("Failed to create project.");
-    console.error(e);
-    await cleanOnInterrupt(); // do cleanup here too
+    await createApp(finalOptions, {
+      signal: controller.signal,
+      onProgress: (message) => spinner.message(message),
+    });
+    spinner.stop(chalk.green("Project created successfully!"));
+    p.note(`cd ${JSON.stringify(finalOptions.projectName)}\nnpm run dev`, "Next steps:");
+  } catch (error) {
+    if (controller.signal.aborted && !(error instanceof AggregateError)) {
+      spinner.stop("Project creation cancelled.");
+      process.exitCode = exitOnInterrupt;
+      return;
+    }
+
+    spinner.stop("Failed to create project.");
+    if (error instanceof DestinationExistsError) console.error(chalk.red(error.message));
+    else console.error(error);
+    process.exitCode = exitOnInterrupt ?? 1;
+  } finally {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
   }
 }
 
-main();
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
