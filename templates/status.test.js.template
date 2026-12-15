@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+const { default: app } = await import("__APP_PATH__");
+const { AppError, errorHandler } = await import("__ERROR_PATH__");
+let server;
+let origin;
+
+before(async () => {
+  await new Promise((resolve, reject) => {
+    server = app.listen(0, "127.0.0.1", resolve);
+    server.once("error", reject);
+  });
+  origin = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+});
+
+for (const path of ["/health", "/api/v1/status"]) {
+  test(`${path} reports that the service is healthy`, async () => {
+    const response = await fetch(`${origin}${path}`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: "ok" });
+  });
+}
+
+test("unmatched routes return a JSON 404", async () => {
+  const response = await fetch(`${origin}/not-a-route`);
+  assert.equal(response.status, 404);
+  assert.deepEqual(await response.json(), { error: "Not Found" });
+});
+
+test("expected client errors are reported and unexpected error details stay private", () => {
+  for (const [error, status, message] of [
+    [new AppError(400, "Invalid request"), 400, "Invalid request"],
+    [new Error("private details"), 500, "Internal Server Error"],
+  ]) {
+    let sent = false;
+    errorHandler(error, {}, {
+      status(code) {
+        assert.equal(code, status);
+        return this;
+      },
+      json(body) {
+        assert.deepEqual(body, { error: message });
+        sent = true;
+      },
+    }, assert.fail);
+    assert.ok(sent);
+  }
+});

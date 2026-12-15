@@ -1,79 +1,182 @@
 #!/usr/bin/env node
 
-import * as p from "@clack/prompts";
-import chalk from "chalk";
 import { readFile } from "node:fs/promises";
-import { createApp, DestinationExistsError } from "../src/createApp.js";
+import path from "node:path";
+import { presets, resolveFeatures } from "../src/features/presets.js";
 
-const rawArgs = process.argv.slice(2);
-const flags = {
-  version: rawArgs.includes("--version") || rawArgs.includes("-v"),
-  help: rawArgs.includes("--help") || rawArgs.includes("-h"),
-  yes: rawArgs.includes("--yes") || rawArgs.includes("-y"),
-  typescript: rawArgs.includes("--typescript"),
-  noEslint: rawArgs.includes("--no-eslint"),
-  noGit: rawArgs.includes("--no-git"),
-};
-const projectName = rawArgs.find((arg) => !arg.startsWith("-"));
+const usage = `Usage: npx create-xpress [project-name] [options]
+
+Use . as the project name to scaffold in the current directory.
+
+Options:
+  --language <js|ts>                     Choose JavaScript or TypeScript (default: js)
+  --typescript                           Shorthand for --language ts
+  --template <minimal|api|full>          Choose a starter preset (default: minimal)
+  --docker, --no-docker                  Include or omit Docker files
+  --ci, --no-ci                          Include or omit GitHub Actions CI
+  --eslint, --no-eslint                  Include or skip ESLint (default: include)
+  --git, --no-git                        Initialize or skip Git (default: initialize)
+  --package-manager <npm|pnpm|yarn|bun>   Select a package manager (default: detected, or npm)
+  --install, --no-install                Install or skip dependencies (default: install)
+  --dry-run                              Preview changes without writing files or running commands
+  --verbose                              Show subprocess output and detailed errors
+  -y, --yes                              Use defaults for unspecified options without prompting
+  -v, --version                          Show version
+  -h, --help                             Show help`;
+
+function parseCli(args, parseArgs) {
+  const { values, positionals, tokens } = parseArgs({
+    args,
+    strict: true,
+    allowPositionals: true,
+    tokens: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
+      yes: { type: "boolean", short: "y" },
+      typescript: { type: "boolean" },
+      language: { type: "string" },
+      template: { type: "string" },
+      docker: { type: "boolean" },
+      "no-docker": { type: "boolean" },
+      ci: { type: "boolean" },
+      "no-ci": { type: "boolean" },
+      eslint: { type: "boolean" },
+      "no-eslint": { type: "boolean" },
+      git: { type: "boolean" },
+      "no-git": { type: "boolean" },
+      install: { type: "boolean" },
+      "no-install": { type: "boolean" },
+      "package-manager": { type: "string" },
+      "dry-run": { type: "boolean" },
+      verbose: { type: "boolean" },
+    },
+  });
+
+  if (positionals.length > 1) throw new Error("Only one project name may be provided.");
+  if (values.language !== undefined && !["js", "ts"].includes(values.language)) {
+    throw new Error("--language must be js or ts.");
+  }
+  const packageManager = values["package-manager"];
+  if (packageManager !== undefined && !["npm", "pnpm", "yarn", "bun"].includes(packageManager)) {
+    throw new Error("--package-manager must be npm, pnpm, yarn, or bun.");
+  }
+
+  const bool = (name) => {
+    const token = tokens.findLast((entry) =>
+      entry.kind === "option" && (entry.name === name || entry.name === `no-${name}`),
+    );
+    return token && token.name === name;
+  };
+
+  return {
+    help: values.help,
+    version: values.version,
+    yes: values.yes,
+    projectName: positionals[0],
+    language: values.language ?? (values.typescript ? "ts" : undefined),
+    template: values.template,
+    docker: bool("docker"),
+    ci: bool("ci"),
+    eslint: bool("eslint"),
+    git: bool("git"),
+    packageManager,
+    dryRun: values["dry-run"] ?? false,
+    install: bool("install") ?? true,
+    verbose: values.verbose ?? false,
+  };
+}
 
 async function main() {
-  if (flags.version) {
-    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf-8"));
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 12)) {
+    console.error(`create-xpress requires Node.js 22.12.0 or newer (found ${process.versions.node}).`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const { parseArgs } = await import("node:util");
+  let cli;
+  try {
+    cli = parseCli(process.argv.slice(2), parseArgs);
+    resolveFeatures(cli);
+  } catch (error) {
+    console.error(`${error.message}\nRun create-xpress --help for usage.`);
+    process.exitCode = 1;
+    return;
+  }
+
+  if (cli.help) {
+    console.log(usage);
+    return;
+  }
+  if (cli.version) {
+    const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
     console.log(`create-xpress v${pkg.version}`);
     return;
   }
 
-  if (flags.help) {
-    console.log(`Usage: npx create-xpress [project-name] [options]
+  const { createApp } = await import("../src/createApp.js");
+  const { detectPackageManager, nextCommands } = await import("../src/packageManagers.js");
+  const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+  const useSpinner = interactive && !cli.dryRun && !cli.verbose;
+  const shouldPrompt = interactive && !cli.yes && !cli.dryRun;
+  const p = (useSpinner || shouldPrompt) ? await import("@clack/prompts") : undefined;
 
-Options:
-  --typescript   Use TypeScript
-  --no-eslint    Skip ESLint setup
-  --no-git       Skip Git initialization
-  -y, --yes      Accept generator defaults (ESLint setup may still prompt)
-  -v, --version  Show version
-  -h, --help     Show help`);
-    return;
-  }
-
-  const defaults = {
-    projectName: projectName || "server",
-    language: flags.typescript ? "ts" : "js",
-    eslint: !flags.noEslint,
-    git: !flags.noGit,
+  const defaults = { projectName: "server", language: "js", eslint: true, git: true };
+  const options = {
+    projectName: cli.projectName ?? defaults.projectName,
+    language: cli.language ?? defaults.language,
+    template: cli.template ?? "minimal",
+    docker: cli.docker,
+    ci: cli.ci,
+    eslint: cli.eslint ?? defaults.eslint,
+    git: cli.git ?? defaults.git,
+    packageManager: cli.packageManager ?? detectPackageManager(),
+    dryRun: cli.dryRun,
+    install: cli.install,
+    verbose: cli.verbose,
   };
 
-  let answers = {};
-  if (!flags.yes && !(projectName && (flags.typescript || flags.noEslint || flags.noGit))) {
-    p.intro(chalk.bgCyan.black(" 🚀 Create Xpress "));
-    answers = await p.group(
-      {
-        projectName: () => projectName ?? p.text({
-          message: "Project name:",
-          initialValue: defaults.projectName,
-        }),
-        language: () => p.select({
-          message: "Choose language:",
-          options: [
-            { value: "ts", label: "TypeScript" },
-            { value: "js", label: "JavaScript" },
-          ],
-          initialValue: defaults.language,
-        }),
-        eslint: () => p.confirm({ message: "Include ESLint?", initialValue: defaults.eslint }),
-        git: () => p.confirm({ message: "Initialize Git?", initialValue: defaults.git }),
-      },
-      {
-        onCancel: () => {
+  if (shouldPrompt) {
+    const prompts = {};
+    if (cli.projectName === undefined) {
+      prompts.projectName = () => p.text({ message: "Project name:", defaultValue: defaults.projectName });
+    }
+    if (cli.language === undefined) {
+      prompts.language = () => p.select({
+        message: "Choose language:",
+        options: [{ value: "ts", label: "TypeScript" }, { value: "js", label: "JavaScript" }],
+        initialValue: defaults.language,
+      });
+    }
+    if (cli.template === undefined) {
+      prompts.template = () => p.select({
+        message: "Choose a starter preset:",
+        options: Object.keys(presets).map((value) => ({ value, label: value })),
+        initialValue: options.template,
+      });
+    }
+    if (cli.eslint === undefined) {
+      prompts.eslint = () => p.confirm({ message: "Include ESLint?", initialValue: defaults.eslint });
+    }
+    if (cli.git === undefined) {
+      prompts.git = () => p.confirm({ message: "Initialize Git?", initialValue: defaults.git });
+    }
+    if (Object.keys(prompts).length) {
+      p.intro("Create Xpress");
+      for (const [name, prompt] of Object.entries(prompts)) {
+        const answer = await prompt();
+        if (p.isCancel(answer)) {
           p.cancel("Operation cancelled.");
-          process.exit(130);
-        },
-      },
-    );
+          process.exitCode = 130;
+          return;
+        }
+        options[name] = answer;
+      }
+    }
   }
 
-  const finalOptions = { ...defaults, ...answers };
-  finalOptions.projectName ||= defaults.projectName;
   const controller = new AbortController();
   let exitOnInterrupt;
   const interrupt = (code) => {
@@ -85,25 +188,52 @@ Options:
   process.on("SIGINT", onSigint);
   process.on("SIGTERM", onSigterm);
 
-  const spinner = p.spinner({ cancelMessage: "Cancelling project creation...", onCancel: onSigint });
-  spinner.start("Scaffolding your Express app...");
+  const spinner = useSpinner ? p.spinner({
+    cancelMessage: "Cancelling project creation...",
+    onCancel: onSigint,
+  }) : undefined;
+  spinner?.start("Scaffolding your Express app...");
   try {
-    await createApp(finalOptions, {
+    const result = await createApp(options, {
       signal: controller.signal,
-      onProgress: (message) => spinner.message(message),
+      onProgress: spinner ? (message) => spinner.message(message) :
+        cli.verbose && !cli.dryRun ? (message) => console.log(message) : undefined,
     });
-    spinner.stop(chalk.green("Project created successfully!"));
-    p.note(`cd ${JSON.stringify(finalOptions.projectName)}\nnpm run dev`, "Next steps:");
+    const { projectPath, files, commands = [] } = result;
+    if (cli.dryRun) {
+      console.log(`Dry run: would scaffold an Express app in ${projectPath}`);
+      console.log(`Package manager: ${options.packageManager}`);
+      console.log(`Files to create:\n${files.map((file) => `  ${file}`).join("\n")}`);
+      if (commands.length) console.log(`Commands that would run:\n${commands.map((command) => `  ${command}`).join("\n")}`);
+    } else if (spinner) {
+      spinner.stop("Project created successfully!");
+    } else {
+      console.log(`Project created successfully in ${projectPath}`);
+    }
+
+    const nextSteps = nextCommands(options.packageManager, { ...options, ...resolveFeatures(options) });
+    const relativePath = path.relative(process.cwd(), projectPath);
+    if (relativePath) {
+      // Only print a copyable cd command when the path is safe across common shells.
+      const cdPath = relativePath.split(path.sep).join("/");
+      if (!path.isAbsolute(relativePath) && /^[a-zA-Z0-9_./ -]+$/.test(cdPath)) {
+        nextSteps.unshift(`cd "${cdPath.startsWith("-") ? `./${cdPath}` : cdPath}"`);
+      } else {
+        nextSteps.unshift(`Project directory: ${JSON.stringify(projectPath)}`);
+      }
+    }
+    console.log(`\n${cli.dryRun ? "Next steps after scaffolding" : "Next steps"}:\n${nextSteps.map((command) => `  ${command}`).join("\n")}`);
   } catch (error) {
     if (controller.signal.aborted && !(error instanceof AggregateError)) {
-      spinner.stop("Project creation cancelled.");
+      if (spinner) spinner.cancel("Project creation cancelled.");
+      else console.error("Project creation cancelled.");
+      if (error.code === "EXISTING_DESTINATION_PRESERVED") console.error(error.message);
       process.exitCode = exitOnInterrupt;
       return;
     }
 
-    spinner.stop("Failed to create project.");
-    if (error instanceof DestinationExistsError) console.error(chalk.red(error.message));
-    else console.error(error);
+    spinner?.error("Failed to create project.");
+    console.error(cli.verbose || error instanceof AggregateError ? error : error.message);
     process.exitCode = exitOnInterrupt ?? 1;
   } finally {
     process.off("SIGINT", onSigint);

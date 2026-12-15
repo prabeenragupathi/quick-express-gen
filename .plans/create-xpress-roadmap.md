@@ -2,7 +2,7 @@
 
 **Goal:** Make `create-xpress` a reliable, cross-platform Express generator that works in CI and produces a starter that builds, runs, and tests out of the box.
 
-**Status:** Phase 1 implemented; macOS and Linux verification is tracked under Phase 5. Check off items as they land. Estimates are rough working days, not deadlines.
+**Status:** Phases 1–4 implemented; cross-platform verification is tracked under Phase 5. Estimates are rough working days, not deadlines.
 
 ## Phase 1: Fix bugs and weak spots (1–2 days)
 
@@ -17,33 +17,33 @@
 
 ## Phase 2: Improve the CLI experience (2–3 days)
 
-- [ ] Use a real argument parser and support `--language ts|js`, `--eslint` / `--no-eslint`, and `--git` / `--no-git` with clear precedence over prompts and defaults.
-- [ ] Support `.` and existing empty directories without risking user files.
-- [ ] Add `--dry-run` (no writes or subprocesses) and `--no-install` (write files, skip dependency installation).
-- [ ] Support npm, pnpm, Yarn, and Bun with auto-detection and an explicit override. Show matching next-step commands.
-- [ ] Write dependencies into the manifest and install in one pass. Surface install errors, add `--verbose`, and consider bounded retries for transient network errors.
-- [ ] Declare and check supported Node versions; consider an update notice that does not block scaffolding.
-- [ ] Generate a ready-made ESLint flat config, with TypeScript support as needed, instead of invoking `npx eslint --init`. Ensure `--yes` works without prompts.
+- [x] Use a real argument parser and support `--language ts|js`, `--eslint` / `--no-eslint`, and `--git` / `--no-git` with clear precedence over prompts and defaults.
+- [x] Support `.` and existing empty directories. Reject non-empty and symlink destinations and preserve pre-existing directories on failure.
+- [x] Add `--dry-run` (no writes or subprocesses) and `--no-install` (write files, skip dependency installation).
+- [x] Support npm, pnpm, Yarn, and Bun with auto-detection, an explicit override, and matching next-step commands. Block automatic Yarn and Bun installs under existing workspaces to protect parent files.
+- [x] Write dependencies into the manifest and install in one pass. Surface install errors and add `--verbose`. Leave retries to the package manager.
+- [x] Declare and check supported Node versions. Defer update notices to keep startup free of extra network requests.
+- [x] Generate a ready-made ESLint flat config for JavaScript and TypeScript. Ensure `--yes` works without prompts.
 
 ## Phase 3: Add scaffold options (3–5 days for a first slice)
 
 Compose optional features from shared modules rather than duplicating whole templates. Start with a small set and expand based on demand.
 
-- [ ] Add `minimal`, `api`, and `full` presets, selectable with `--template`.
-- [ ] Add validation (Zod or Joi), structured logging with request IDs, and production-oriented defaults (Helmet, rate limiting, environment-driven CORS).
-- [ ] Add OpenAPI docs and a sample API test with Supertest and a test runner such as Vitest.
-- [ ] Add optional Docker support (multi-stage Dockerfile and `.dockerignore`) and GitHub Actions for lint, test, and build.
-- [ ] Evaluate database integrations (Prisma, Drizzle, Mongoose, or TypeORM) and optional Docker Compose. Start with one maintained database stack rather than shipping every combination.
-- [ ] Evaluate an optional authentication starter and tooling add-ons such as Prettier, Husky, lint-staged, and commitlint.
+- [x] Add `minimal`, `api`, and `full` presets, selectable with `--template` and composed from the shared starter.
+- [x] Add Zod validation, structured logging with request IDs, Helmet, rate limiting, and environment-driven CORS.
+- [x] Serve an OpenAPI document and include Supertest coverage using Node's test runner.
+- [x] Add optional multi-stage Docker and GitHub Actions templates. Docker image execution and hosted Actions runs were not verified locally.
+- [x] Evaluate database integrations and optional Docker Compose. Keep the first release storage-free. If a database add-on is needed, start with PostgreSQL and Drizzle: it adds typed SQL and migrations without introducing a separate generated client to the JS/TS template matrix. Offer Compose for local development with that add-on, not as a default. Prisma also offers typed migrations but adds client generation; Mongoose targets a different data model, and TypeORM would add another ORM surface to maintain.
+- [x] Evaluate optional authentication and tooling. Defer authentication until session or token lifecycle, secret management, and deployment assumptions can be documented and tested; do not ship example credentials or a partial JWT flow. Prettier is a reasonable standalone follow-up; keep Husky, lint-staged, and commitlint opt-in to avoid imposing a repository workflow.
 
 ## Phase 4: Improve generated code (2–3 days)
 
-- [ ] Validate environment variables at startup and ship `.env.example`.
-- [ ] Add `/health`, an `/api/v1` router, and a sample route/controller/service that shows how the structure fits together.
-- [ ] Add a JSON 404 handler and consistent error responses with a typed `AppError` in TS.
-- [ ] Handle graceful shutdown: stop accepting requests, close resources, and report fatal errors.
-- [ ] Verify path aliases work in development and production, or remove them where they add unnecessary build complexity.
-- [ ] Add the relevant `lint`, `format`, `typecheck`, and `test` scripts. Verify JS and TS on the supported Node versions.
+- [x] Validate `PORT` and `NODE_ENV` at startup and ship `.env.example`.
+- [x] Add `/health` and a versioned `/api/v1/status` sample with route, controller, and service files.
+- [x] Return consistent JSON errors with a typed `AppError` in TS; hide unexpected server error details.
+- [x] Drain requests at shutdown, offer a resource cleanup hook, and exit nonzero on fatal errors or timeout.
+- [x] Use native relative ESM imports in JavaScript and TypeScript; no runtime alias rewriting is needed.
+- [x] Ship `format` and `test` for all starters, `typecheck` for TS, and `lint` when ESLint is enabled. The full cross-platform Node matrix remains in Phase 5.
 
 ## Phase 5: Add quality gates and prepare the release (2–3 days)
 

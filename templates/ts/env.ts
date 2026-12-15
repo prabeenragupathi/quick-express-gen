@@ -2,7 +2,16 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const port = Number(process.env.PORT?.trim() || 3000);
+const rawPort = process.env.PORT ?? "3000";
+const port = Number(rawPort);
+if (rawPort === "" || /[^0-9]/.test(rawPort) || port > 65535) {
+  throw new Error("PORT must be a decimal integer between 0 and 65535.");
+}
 
-export const PORT: number = Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 3000;
-export const { NODE_ENV } = process.env;
+const nodeEnv = process.env.NODE_ENV ?? "development";
+if (nodeEnv !== "development" && nodeEnv !== "test" && nodeEnv !== "production") {
+  throw new Error("NODE_ENV must be development, test, or production.");
+}
+
+export const PORT = port;
+export const NODE_ENV = nodeEnv;

@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import request from "supertest";
+
+process.env.NODE_ENV = "test";
+process.env.CORS_ORIGINS = "https://client.example, https://another.example";
+const { default: app } = await import("../dist/app.js");
+
+const echo = "/api/v1/echo";
+
+test("echoes a valid message and sets security, rate-limit, and request ID headers", async () => {
+  const response = await request(app).post(echo).send({ message: "Hello!" }).expect(200);
+  assert.deepEqual(response.body, { message: "Hello!" });
+  assert.match(response.headers["x-request-id"], /^[\da-f-]{36}$/i);
+  assert.equal(response.headers["x-content-type-options"], "nosniff");
+  assert.ok(response.headers.ratelimit);
+});
+
+test("rejects invalid messages", async () => {
+  for (const body of [{}, { message: "  " }, { message: "x".repeat(1001) }, { message: "Hi", extra: true }]) {
+    const response = await request(app).post(echo).send(body).expect(400);
+    assert.deepEqual(response.body, { error: "Expected a nonblank message of at most 1000 characters." });
+  }
+});
+
+test("returns JSON errors for malformed JSON, oversized bodies, and non-JSON requests", async () => {
+  await request(app).post(echo).type("json").send("{").expect(400, { error: "Malformed JSON request body." });
+  await request(app).post(echo).send({ message: "x".repeat(17000) }).expect(413, { error: "Request body exceeds 16 KB." });
+  await request(app).post(echo).type("text").send("Hello!").expect(415, { error: "Content-Type must be application/json." });
+});
+
+test("sends CORS headers only to configured origins", async () => {
+  const origin = "https://another.example";
+  const allowed = await request(app).options(echo).set("Origin", origin).set("Access-Control-Request-Method", "POST").expect(204);
+  assert.equal(allowed.headers["access-control-allow-origin"], origin);
+  const other = await request(app).post(echo).set("Origin", "https://other.example").send({ message: "Hi" }).expect(200);
+  assert.equal(other.headers["access-control-allow-origin"], undefined);
+});
+
+test("publishes an OpenAPI document for echo, health, and status", async () => {
+  const response = await request(app).get("/openapi.json").expect(200);
+  assert.equal(response.body.openapi, "3.1.0");
+  assert.ok(response.body.paths[echo].post.requestBody);
+  assert.ok(response.body.paths["/health"].get.responses[200]);
+  assert.ok(response.body.paths["/api/v1/status"].get.responses[200]);
+});

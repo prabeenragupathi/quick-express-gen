@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      # For --no-install projects, run __FIRST_INSTALL__ locally and commit the lockfile first.
+      - name: Install locked dependencies
+        run: |
+__INSTALL_SCRIPT__
+__CHECK_STEPS__

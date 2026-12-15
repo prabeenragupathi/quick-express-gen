@@ -1,24 +1,30 @@
-import { NODE_ENV } from "../config/env.js";
+import { STATUS_CODES } from "node:http";
 
-export const errorHandler = (err, req, res, next) => {
-  err.statusCode = err.statusCode || 500;
-  err.message =
-    err.message || "Something went wrong. 500 internal server error";
-
-  if (NODE_ENV === "development") console.log(err);
-
-  res.status(err.statusCode).json({
-    error: err.message,
-    ...(NODE_ENV === "development" && { stack: err.stack }),
-  });
-};
-
-export class ApiError extends Error {
+export class AppError extends Error {
   constructor(statusCode, message) {
-    super();
+    super(message);
+    this.name = "AppError";
     this.statusCode = statusCode;
-    this.message = message;
-
-    Error.captureStackTrace(this, this.constructor);
   }
+}
+
+export { AppError as ApiError };
+
+export function notFoundHandler(_req, _res, next) {
+  next(new AppError(404, "Not Found"));
+}
+
+export function errorHandler(error, _req, res, next) {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+
+  const candidate = error?.statusCode ?? error?.status;
+  const statusCode = Number.isInteger(candidate) && candidate >= 400 && candidate < 600
+    && (candidate < 500 || error instanceof AppError) ? candidate : 500;
+  const message = statusCode >= 500
+    ? "Internal Server Error"
+    : error instanceof AppError ? error.message : STATUS_CODES[statusCode] ?? "Request Error";
+  res.status(statusCode).json({ error: message });
 }

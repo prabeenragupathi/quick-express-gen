@@ -1,17 +1,21 @@
 import express from "express";
-import cors from "cors";
-import { errorHandler } from "./utils/error.js";
+/* @xpress:middleware-import */
+import { statusController } from "./controllers/status.controller.js";
+import statusRouter from "./routes/status.routes.js";
+import { errorHandler, notFoundHandler } from "./utils/error.js";
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+/* @xpress:middleware */
 
 app.get("/", (req, res) => {
   res.json({ message: "Hello from Express!" });
 });
 
-//! error handler middleware
+app.get("/health", statusController);
+app.use("/api/v1", statusRouter);
+
+app.use(notFoundHandler);
 app.use(errorHandler);
 
 export default app;
