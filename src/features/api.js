@@ -14,8 +14,14 @@ export function apiFeature(templatesDir, language) {
     },
     devDependencies: { supertest: "^7.3.2" },
     entries: [
-      [`src/api.${language}`, { source: path.join(directory, `api.${language}`) }],
-      ["test/echo.test.js", { source: path.join(directory, `echo-${language}.js.template`) }],
+      [
+        `src/api.${language}`,
+        { source: path.join(directory, `api.${language}`) },
+      ],
+      [
+        "test/echo.test.js",
+        { source: path.join(directory, `echo-${language}.js.template`) },
+      ],
     ],
   };
 }

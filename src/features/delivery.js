@@ -55,37 +55,57 @@ function readTemplate(relativePath) {
   return readFile(new URL(relativePath, templateRoot), "utf8");
 }
 
-export async function renderDelivery({ language, packageManager, docker, ci, eslint }) {
+export async function renderDelivery({
+  language,
+  packageManager,
+  docker,
+  ci,
+  eslint,
+}) {
   const entries = [];
   if (!docker && !ci) return entries;
-  if (!Object.hasOwn(tools, packageManager)) throw new Error(`Unsupported package manager: ${packageManager}`);
+  if (!Object.hasOwn(tools, packageManager))
+    throw new Error(`Unsupported package manager: ${packageManager}`);
 
   const tool = tools[packageManager];
   const isTS = language === "ts" || language === "typescript";
-  const firstInstall = [packageManager, ...packageManagers[packageManager].install].join(" ");
+  const firstInstall = [
+    packageManager,
+    ...packageManagers[packageManager].install,
+  ].join(" ");
   const installInputs = `package.json ${tool.inputs}`;
   const lockedInstall = (command) =>
     `${tool.verifyLock} || { echo 'Generate and commit the lockfile with ${firstInstall} first.' >&2; exit 1; }; ${command}`;
 
   if (docker) {
-    const buildStage = isTS ? [
-      "",
-      "FROM base AS build",
-      `COPY ${installInputs} ./`,
-      `RUN ${lockedInstall(tool.install)}`,
-      "COPY tsconfig.json ./tsconfig.json",
-      "COPY src ./src",
-      `RUN ${tool.run("build")}`,
-    ].join("\n") + "\n" : "";
+    const buildStage = isTS
+      ? [
+          "",
+          "FROM base AS build",
+          `COPY ${installInputs} ./`,
+          `RUN ${lockedInstall(tool.install)}`,
+          "COPY tsconfig.json ./tsconfig.json",
+          "COPY src ./src",
+          `RUN ${tool.run("build")}`,
+        ].join("\n") + "\n"
+      : "";
     const dockerfile = replaceTokens(await readTemplate("docker/Dockerfile"), {
       FIRST_INSTALL: firstInstall,
       INSTALL_INPUTS: installInputs,
       PRODUCTION_INSTALL: `RUN ${lockedInstall(tool.production)}`,
       BUILD_STAGE: buildStage,
-      APPLICATION_COPY: isTS ? "COPY --from=build --chown=node:node /app/dist ./dist" : "COPY --chown=node:node src ./src",
+      APPLICATION_COPY: isTS
+        ? "COPY --from=build --chown=node:node /app/dist ./dist"
+        : "COPY --chown=node:node src ./src",
       ENTRY_POINT: isTS ? "dist/server.js" : "src/server.js",
     });
-    entries.push(["Dockerfile", { contents: dockerfile }], [".dockerignore", { contents: await readTemplate("docker/.dockerignore") }]);
+    entries.push(
+      ["Dockerfile", { contents: dockerfile }],
+      [
+        ".dockerignore",
+        { contents: await readTemplate("docker/.dockerignore") },
+      ],
+    );
   }
 
   if (ci) {
@@ -93,7 +113,12 @@ export async function renderDelivery({ language, packageManager, docker, ci, esl
     const workflow = replaceTokens(await readTemplate("ci/ci.yml"), {
       FIRST_INSTALL: firstInstall,
       INSTALL_SCRIPT: `          ${lockedInstall(tool.install)}`,
-      CHECK_STEPS: checks.map((script) => `      - name: Run ${script}\n        run: |\n          ${tool.run(script)}\n`).join(""),
+      CHECK_STEPS: checks
+        .map(
+          (script) =>
+            `      - name: Run ${script}\n        run: |\n          ${tool.run(script)}\n`,
+        )
+        .join(""),
     });
     entries.push([".github/workflows/ci.yml", { contents: workflow }]);
   }

@@ -16,12 +16,18 @@ async function temporaryDirectory(t) {
 }
 
 function cli(args, options = {}) {
-  return execa(process.execPath, [cliPath, ...args], { reject: false, ...options });
+  return execa(process.execPath, [cliPath, ...args], {
+    reject: false,
+    ...options,
+  });
 }
 
 test("detects supported package managers from their user agent", () => {
   for (const manager of ["npm", "yarn", "pnpm", "bun"]) {
-    assert.equal(detectPackageManager(`${manager}/1.0.0 npm/? node/v22`), manager);
+    assert.equal(
+      detectPackageManager(`${manager}/1.0.0 npm/? node/v22`),
+      manager,
+    );
   }
   assert.equal(detectPackageManager("unknown/1.0.0"), "npm");
   assert.equal(detectPackageManager(""), "npm");
@@ -29,10 +35,13 @@ test("detects supported package managers from their user agent", () => {
 
 test("dry run uses the explicit manager and leaves the current directory empty", async (t) => {
   const cwd = await temporaryDirectory(t);
-  const result = await cli([".", "--dry-run", "--language=ts", "--package-manager", "bun"], {
-    cwd,
-    env: { npm_config_user_agent: "pnpm/10.0.0" },
-  });
+  const result = await cli(
+    [".", "--dry-run", "--language=ts", "--package-manager", "bun"],
+    {
+      cwd,
+      env: { npm_config_user_agent: "pnpm/10.0.0" },
+    },
+  );
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /Package manager: bun/);
   assert.match(result.stdout, /bun install/);
@@ -42,19 +51,33 @@ test("dry run uses the explicit manager and leaves the current directory empty",
 
 test("non-interactive flags override defaults and generate into . without installing", async (t) => {
   const cwd = await temporaryDirectory(t);
-  const result = await cli([".", "--typescript", "--no-eslint", "--eslint", "--no-install", "--no-git"], {
-    cwd,
-    env: { npm_config_user_agent: "pnpm/10.0.0" },
-  });
+  const result = await cli(
+    [
+      ".",
+      "--typescript",
+      "--no-eslint",
+      "--eslint",
+      "--no-install",
+      "--no-git",
+    ],
+    {
+      cwd,
+      env: { npm_config_user_agent: "pnpm/10.0.0" },
+    },
+  );
   assert.equal(result.exitCode, 0, result.stderr);
   assert.match(result.stdout, /pnpm install/);
   assert.match(result.stdout, /pnpm run dev/);
   assert.doesNotMatch(result.stdout, /\bcd /);
-  const manifest = JSON.parse(await readFile(path.join(cwd, "package.json"), "utf8"));
+  const manifest = JSON.parse(
+    await readFile(path.join(cwd, "package.json"), "utf8"),
+  );
   assert.equal(manifest.scripts.lint, "eslint .");
   assert.ok(manifest.scripts.build);
   await lstat(path.join(cwd, "eslint.config.js"));
-  await assert.rejects(lstat(path.join(cwd, "node_modules")), { code: "ENOENT" });
+  await assert.rejects(lstat(path.join(cwd, "node_modules")), {
+    code: "ENOENT",
+  });
   await assert.rejects(lstat(path.join(cwd, ".git")), { code: "ENOENT" });
 });
 

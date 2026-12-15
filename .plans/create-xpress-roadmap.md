@@ -2,7 +2,7 @@
 
 **Goal:** Make `create-xpress` a reliable, cross-platform Express generator that works in CI and produces a starter that builds, runs, and tests out of the box.
 
-**Status:** Phases 1–4 implemented; cross-platform verification is tracked under Phase 5. Estimates are rough working days, not deadlines.
+**Status:** Phases 1–5 implemented. Hosted CI and npm trusted publishing require repository setup and a push. Estimates are rough working days, not deadlines.
 
 ## Phase 1: Fix bugs and weak spots (1–2 days)
 
@@ -47,12 +47,12 @@ Compose optional features from shared modules rather than duplicating whole temp
 
 ## Phase 5: Add quality gates and prepare the release (2–3 days)
 
-- [ ] Replace the placeholder test script. Cover generation options, existing-directory protection, cancellation, and non-interactive operation.
-- [ ] Add packed-package smoke tests that generate, build where applicable, start, and hit `/health` for both JS and TS.
-- [ ] Run CI on Ubuntu, Windows, and macOS against the declared Node support matrix.
-- [ ] Add package metadata (`files`, `engines`, `repository`, and keywords), prepublish checks, and an automated release workflow with npm provenance.
-- [ ] Complete the README: flag reference, examples, generated project tree, demo, and troubleshooting. Add contribution guidance and issue templates.
-- [ ] Lint and format the CLI source. Consider a TypeScript migration only if it makes maintenance easier.
+- [x] Run generator regression tests for options, existing-directory protection, cancellation, and non-interactive operation.
+- [x] Add packed-package smoke tests that generate, build where applicable, start, and hit `/health` for both JS and TS.
+- [x] Configure CI on Ubuntu, Windows, and macOS with Node 22.12.0 and Node 24. Hosted runs require pushing the workflow.
+- [x] Add package metadata, prepublish gates, and a tag-triggered npm trusted-publishing workflow. Registry and GitHub setup is tracked in `RELEASING.md`; no package was published.
+- [x] Complete the README, contributor guidance, and issue templates.
+- [x] Lint and format the CLI source; keep the existing JavaScript implementation.
 
 ## Phase 6: Evaluate longer-term ideas
 

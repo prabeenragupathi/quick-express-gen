@@ -7,13 +7,27 @@ import { packageManagers } from "./packageManagers.js";
 import { apiFeature } from "./features/api.js";
 import { resolveFeatures } from "./features/presets.js";
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const rootDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+);
 const templatesDir = path.join(rootDir, "templates");
-const folders = ["routes", "controllers", "models", "middlewares", "config", "services", "utils"];
+const folders = [
+  "routes",
+  "controllers",
+  "models",
+  "middlewares",
+  "config",
+  "services",
+  "utils",
+];
 
 export class DestinationExistsError extends Error {
   constructor(projectPath, options) {
-    super(`Destination already exists and is not an empty directory: ${projectPath}`, options);
+    super(
+      `Destination already exists and is not an empty directory: ${projectPath}`,
+      options,
+    );
     this.name = "DestinationExistsError";
     this.code = "EEXIST";
     this.path = projectPath;
@@ -21,11 +35,15 @@ export class DestinationExistsError extends Error {
 }
 
 function packageName(projectPath) {
-  const name = path.basename(projectPath).toLowerCase()
+  const name = path
+    .basename(projectPath)
+    .toLowerCase()
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/^[._-]+|[._-]+$/g, "")
     .slice(0, 214);
-  return !name || ["node_modules", "favicon.ico"].includes(name) ? "express-app" : name;
+  return !name || ["node_modules", "favicon.ico"].includes(name)
+    ? "express-app"
+    : name;
 }
 
 function createManifest(name, isTS, eslint, api) {
@@ -40,7 +58,10 @@ function createManifest(name, isTS, eslint, api) {
     scripts: {
       start: `node ${entry}`,
       dev: isTS ? "tsx watch src/server.ts" : "node --watch src/server.js",
-      ...(isTS && { build: "tsc -p tsconfig.json", typecheck: "tsc --noEmit -p tsconfig.json" }),
+      ...(isTS && {
+        build: "tsc -p tsconfig.json",
+        typecheck: "tsc --noEmit -p tsconfig.json",
+      }),
       ...(eslint && { lint: "eslint ." }),
       format: "prettier --write .",
       test: isTS ? "tsc -p tsconfig.json && node --test" : "node --test",
@@ -98,34 +119,68 @@ async function checkWorkspaceIsolation(projectPath, manager) {
   for (let dir = resolvedParent; ; dir = path.dirname(dir)) {
     const manifestPath = path.join(dir, "package.json");
     try {
-      const { workspaces } = JSON.parse(await fs.readFile(manifestPath, "utf8"));
-      const packages = Array.isArray(workspaces) ? workspaces : workspaces?.packages;
+      const { workspaces } = JSON.parse(
+        await fs.readFile(manifestPath, "utf8"),
+      );
+      const packages = Array.isArray(workspaces)
+        ? workspaces
+        : workspaces?.packages;
       if (packages?.length) {
-        throw new Error(`Cannot safely auto-install with ${manager} under the workspace at ${manifestPath}. Use --no-install to scaffold only, or select npm or pnpm for an isolated install.`);
+        throw new Error(
+          `Cannot safely auto-install with ${manager} under the workspace at ${manifestPath}. Use --no-install to scaffold only, or select npm or pnpm for an isolated install.`,
+        );
       }
     } catch (error) {
-      if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+      if (error.code !== "ENOENT" && !(error instanceof SyntaxError))
+        throw error;
     }
     if (path.dirname(dir) === dir) break;
   }
 }
 
-async function planProject({ projectPath, isTS, eslint, git, packageManager, manager, install, features }) {
+async function planProject({
+  projectPath,
+  isTS,
+  eslint,
+  git,
+  packageManager,
+  manager,
+  install,
+  features,
+}) {
   const ext = isTS ? "ts" : "js";
   const templateDir = path.join(templatesDir, ext);
   const api = features.api ? apiFeature(templatesDir, ext) : undefined;
   const app = (await fs.readFile(path.join(templateDir, `app.${ext}`), "utf8"))
-    .replace("/* @xpress:middleware-import */", api?.middlewareImport ?? 'import cors from "cors";')
-    .replace("/* @xpress:middleware */", api?.middleware ?? "app.use(cors());\napp.use(express.json());");
-  const delivery = features.docker || features.ci
-    ? await (await import("./features/delivery.js")).renderDelivery({
-      language: ext, packageManager, docker: features.docker, ci: features.ci, eslint,
-    })
-    : [];
+    .replace(
+      "/* @xpress:middleware-import */",
+      api?.middlewareImport ?? 'import cors from "cors";',
+    )
+    .replace(
+      "/* @xpress:middleware */",
+      api?.middleware ?? "app.use(cors());\napp.use(express.json());",
+    );
+  const delivery =
+    features.docker || features.ci
+      ? await (
+          await import("./features/delivery.js")
+        ).renderDelivery({
+          language: ext,
+          packageManager,
+          docker: features.docker,
+          ci: features.ci,
+          eslint,
+        })
+      : [];
   const copy = (destination, source) => [destination, { source }];
   const env = `PORT=3000\nNODE_ENV=development\n${api?.env ?? ""}`;
   const testRoot = isTS ? "../dist" : "../src";
-  const statusTest = (await fs.readFile(path.join(templatesDir, "status.test.js.template"), "utf8"))
+  const statusTest = (
+    await fs.readFile(
+      path.join(templatesDir, "status.test.js.template"),
+      "utf8",
+    )
+  )
     .replace("__APP_PATH__", `${testRoot}/app.js`)
     .replace("__ERROR_PATH__", `${testRoot}/utils/error.js`);
   const entries = [
@@ -133,33 +188,76 @@ async function planProject({ projectPath, isTS, eslint, git, packageManager, man
     [`src/app.${ext}`, { contents: app }],
     copy(`src/server.${ext}`, path.join(templateDir, `server.${ext}`)),
     copy(`src/config/env.${ext}`, path.join(templateDir, `env.${ext}`)),
-    ...["error", "asynHandler", "shutdown"].map((name) => copy(
-      `src/utils/${name}.${ext}`,
-      path.join(templatesDir, "utils", `${name}.${ext}`),
-    )),
-    ...[["routes", "status.routes"], ["controllers", "status.controller"], ["services", "status.service"]]
-      .map(([folder, name]) => copy(
+    ...["error", "asynHandler", "shutdown"].map((name) =>
+      copy(
+        `src/utils/${name}.${ext}`,
+        path.join(templatesDir, "utils", `${name}.${ext}`),
+      ),
+    ),
+    ...[
+      ["routes", "status.routes"],
+      ["controllers", "status.controller"],
+      ["services", "status.service"],
+    ].map(([folder, name]) =>
+      copy(
         `src/${folder}/${name}.${ext}`,
         path.join(templatesDir, "features", "base", `${name}.${ext}`),
-      )),
+      ),
+    ),
     [".env", { contents: env }],
     [".env.example", { contents: env }],
-    [".prettierignore", { contents: "dist/\ncoverage/\n.yarn/\n.env\npackage-lock.json\npnpm-lock.yaml\nyarn.lock\nbun.lock\nbun.lockb\n" }],
+    [
+      ".prettierignore",
+      {
+        contents:
+          "dist/\ncoverage/\n.yarn/\n.env\npackage-lock.json\npnpm-lock.yaml\nyarn.lock\nbun.lock\nbun.lockb\n",
+      },
+    ],
     ["test/status.test.js", { contents: statusTest }],
-    ["package.json", { contents: `${JSON.stringify(createManifest(packageName(projectPath), isTS, eslint, api), null, 2)}\n` }],
+    [
+      "package.json",
+      {
+        contents: `${JSON.stringify(createManifest(packageName(projectPath), isTS, eslint, api), null, 2)}\n`,
+      },
+    ],
     ...(api?.entries ?? []),
     ...delivery,
   ];
-  if (isTS) entries.push(copy("tsconfig.json", path.join(templateDir, "tsconfig.json")));
-  if (eslint) entries.push(copy("eslint.config.js", path.join(templatesDir, isTS ? "eslint-ts.config.js" : "eslint.config.js")));
+  if (isTS)
+    entries.push(
+      copy("tsconfig.json", path.join(templateDir, "tsconfig.json")),
+    );
+  if (eslint)
+    entries.push(
+      copy(
+        "eslint.config.js",
+        path.join(
+          templatesDir,
+          isTS ? "eslint-ts.config.js" : "eslint.config.js",
+        ),
+      ),
+    );
   if (packageManager === "yarn") {
     // Identify a standalone Yarn Berry project and keep plain Node entry points usable.
-    entries.push(["yarn.lock", { contents: "" }], [".yarnrc.yml", { contents: "nodeLinker: node-modules\n" }]);
+    entries.push(
+      ["yarn.lock", { contents: "" }],
+      [".yarnrc.yml", { contents: "nodeLinker: node-modules\n" }],
+    );
   }
 
   const steps = [];
-  if (install) steps.push({ command: packageManager, args: manager.install, label: `Installing dependencies with ${packageManager}...` });
-  if (git) steps.push({ command: "git", args: ["init"], label: "Initializing Git..." });
+  if (install)
+    steps.push({
+      command: packageManager,
+      args: manager.install,
+      label: `Installing dependencies with ${packageManager}...`,
+    });
+  if (git)
+    steps.push({
+      command: "git",
+      args: ["init"],
+      label: "Initializing Git...",
+    });
   const result = {
     projectPath,
     files: entries.map(([file]) => file),
@@ -169,12 +267,26 @@ async function planProject({ projectPath, isTS, eslint, git, packageManager, man
 }
 
 export async function createApp(
-  { projectName, language = "js", eslint, git, packageManager = "npm", dryRun = false, install = true, verbose = false, template, docker, ci },
+  {
+    projectName,
+    language = "js",
+    eslint,
+    git,
+    packageManager = "npm",
+    dryRun = false,
+    install = true,
+    verbose = false,
+    template,
+    docker,
+    ci,
+  },
   { signal, onProgress } = {},
 ) {
-  if (!Object.hasOwn(packageManagers, packageManager)) throw new Error(`Unsupported package manager: ${packageManager}`);
+  if (!Object.hasOwn(packageManagers, packageManager))
+    throw new Error(`Unsupported package manager: ${packageManager}`);
   const manager = packageManagers[packageManager];
-  if (typeof projectName !== "string" || !projectName.trim()) throw new Error("Project name cannot be empty.");
+  if (typeof projectName !== "string" || !projectName.trim())
+    throw new Error("Project name cannot be empty.");
   const projectPath = path.resolve(projectName);
   const isTS = language === "ts";
   const features = resolveFeatures({ template, docker, ci });
@@ -182,7 +294,16 @@ export async function createApp(
   signal?.throwIfAborted();
   const existing = await inspectDestination(projectPath);
   if (install) await checkWorkspaceIsolation(projectPath, packageManager);
-  const { entries, steps, result } = await planProject({ projectPath, isTS, eslint, git, packageManager, manager, install, features });
+  const { entries, steps, result } = await planProject({
+    projectPath,
+    isTS,
+    eslint,
+    git,
+    packageManager,
+    manager,
+    install,
+    features,
+  });
   signal?.throwIfAborted();
   if (dryRun) return result;
 
@@ -190,7 +311,8 @@ export async function createApp(
     try {
       await fs.mkdir(projectPath);
     } catch (error) {
-      if (error.code === "EEXIST") throw new DestinationExistsError(projectPath, { cause: error });
+      if (error.code === "EEXIST")
+        throw new DestinationExistsError(projectPath, { cause: error });
       throw error;
     }
   }
@@ -229,13 +351,18 @@ export async function createApp(
         await execa(command, args, {
           cwd: projectPath,
           cancelSignal: signal,
-          ...(command === "yarn" && { env: { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" } }),
+          ...(command === "yarn" && {
+            env: { YARN_ENABLE_IMMUTABLE_INSTALLS: "false" },
+          }),
           ...(verbose && { stdio: "inherit" }),
         });
       } catch (error) {
         signal?.throwIfAborted();
         if (error.code === "ENOENT") {
-          throw new Error(`Could not find ${command}. Install it and add it to PATH, or ${command === "git" ? "pass --no-git" : "choose another package manager or pass --no-install"}.`, { cause: error });
+          throw new Error(
+            `Could not find ${command}. Install it and add it to PATH, or ${command === "git" ? "pass --no-git" : "choose another package manager or pass --no-install"}.`,
+            { cause: error },
+          );
         }
         throw error;
       }
@@ -246,7 +373,10 @@ export async function createApp(
   } catch (error) {
     if (existing) {
       if (started) {
-        const preserved = new Error(`${signal?.aborted ? "Project creation cancelled." : error.message}\nThe existing directory was preserved. Check it for any files generated before the interruption or failure: ${projectPath}`, { cause: error });
+        const preserved = new Error(
+          `${signal?.aborted ? "Project creation cancelled." : error.message}\nThe existing directory was preserved. Check it for any files generated before the interruption or failure: ${projectPath}`,
+          { cause: error },
+        );
         preserved.code = "EXISTING_DESTINATION_PRESERVED";
         throw preserved;
       }
@@ -255,7 +385,10 @@ export async function createApp(
     try {
       await fs.rm(projectPath, { recursive: true, force: true, maxRetries: 5 });
     } catch (cleanupError) {
-      throw new AggregateError([error, cleanupError], `Could not clean up ${projectPath}`);
+      throw new AggregateError(
+        [error, cleanupError],
+        `Could not clean up ${projectPath}`,
+      );
     }
     throw error;
   }

@@ -9,5 +9,9 @@ export function resolveFeatures({ template = "minimal", docker, ci } = {}) {
     throw new Error(`--template must be ${Object.keys(presets).join(", ")}.`);
   }
   const preset = presets[template];
-  return { api: preset.api, docker: docker ?? preset.docker, ci: ci ?? preset.ci };
+  return {
+    api: preset.api,
+    docker: docker ?? preset.docker,
+    ci: ci ?? preset.ci,
+  };
 }

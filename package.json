@@ -1,7 +1,14 @@
 {
   "name": "create-xpress",
   "version": "7.1.1",
-  "description": " Instantly create a modern Express.js server — with TypeScript or JavaScript, CORS, Dotenv, ESLint, and Git — all from a single CLI.",
+  "description": "Scaffold JavaScript or TypeScript Express servers with composable API, Docker, and CI presets.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prabeenragupathi/quick-express-gen.git"
+  },
+  "bugs": {
+    "url": "https://github.com/prabeenragupathi/quick-express-gen/issues"
+  },
   "main": "bin/index.js",
   "type": "module",
   "bin": {
@@ -13,18 +20,25 @@
   },
   "scripts": {
     "test": "node --test",
+    "test:smoke": "node scripts/smoke-package.js",
+    "lint": "eslint eslint.config.js bin src scripts test",
+    "format": "prettier --write eslint.config.js bin src scripts test",
+    "format:check": "prettier --check eslint.config.js bin src scripts test",
+    "check": "npm run lint && npm run format:check && npm test",
+    "prepublishOnly": "npm run check && npm run test:smoke",
     "release": "commit-and-tag-version",
     "release:minor": "commit-and-tag-version --release-as minor",
     "release:major": "commit-and-tag-version --release-as major"
   },
   "keywords": [
     "npm",
-    "create",
     "express",
-    "app",
-    "with",
-    "git",
-    "create-xpress"
+    "express-generator",
+    "scaffold",
+    "cli",
+    "typescript",
+    "javascript",
+    "rest-api"
   ],
   "author": "prabeen_ragupathi",
   "license": "MIT",
@@ -34,6 +48,10 @@
     "execa": "^9.5.2"
   },
   "devDependencies": {
-    "commit-and-tag-version": "^13.6.0"
+    "@eslint/js": "^9.39.5",
+    "commit-and-tag-version": "^13.6.0",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3"
   }
 }
