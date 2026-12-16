@@ -53,15 +53,68 @@ Next steps after scaffolding:
   npm run start
 ```
 
+## Add a CRUD module
+
+From the root of a generated project, run:
+
+```sh
+npx create-xpress add settings --dry-run
+npx create-xpress add settings
+npm test
+```
+
+`add` detects JavaScript or TypeScript. It creates a feature under `src/modules/settings/` with a router, controller, service, and an `index` file that exports the router. It also adds a CRUD test and registers the feature in `src/modules/index.js` (or `.ts`). It does not modify the app or install dependencies.
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| `GET` | `/api/v1/settings` | List records |
+| `POST` | `/api/v1/settings` | Create a record (`201`) |
+| `GET` | `/api/v1/settings/:id` | Read a record |
+| `PUT` | `/api/v1/settings/:id` | Replace the record's writable fields |
+| `DELETE` | `/api/v1/settings/:id` | Delete a record (`204`) |
+
+Send `Content-Type: application/json` with a body such as `{"name":"theme","value":"dark"}`. Both fields are required for `POST` and `PUT`. `PUT` preserves the ID and returns `404` for an unknown ID; there is no `PATCH`. Data is stored in memory and resets on restart. Review authentication and persistence before using this boilerplate for production data.
+
+### Enable modules in an older starter
+
+If the command reports a missing registry, create `src/modules/index.js` (or `src/modules/index.ts`) with the following contents. It assumes the original starter's status router is still in place:
+
+```js
+import { Router } from "express";
+import statusRouter from "../routes/status.routes.js";
+// create-xpress:module-imports
+
+const moduleRouter = Router();
+moduleRouter.use(statusRouter);
+// create-xpress:module-routes
+
+export default moduleRouter;
+```
+
+In the app, replace the status router import with `import moduleRouter from "./modules/index.js";` (use the `.js` suffix even in TypeScript), then replace the original `/api/v1` status router mount with `app.use("/api/v1", moduleRouter);`. Keep it before the JSON 404 handler. Ensure the project has its original `test/` directory. Run the `add` dry run to verify the setup.
+
 ## Starter presets
 
 | Preset | Includes |
 | --- | --- |
-| `minimal` (default) | Express with a health endpoint, a versioned status route, CORS, dotenv, JSON errors, and starter tests. |
-| `api` | The minimal starter with a Zod-validated echo endpoint, JSON request logs and request IDs, Helmet, rate limiting, a CORS allowlist, OpenAPI JSON, and Supertest tests. |
+| `minimal` (default) | Express with a health endpoint, a versioned status route, CORS, dotenv, plain-text request logs, JSON errors, and starter tests. |
+| `api` | The minimal starter with a Zod-validated echo endpoint, Helmet, rate limiting, a CORS allowlist, OpenAPI JSON, and Supertest tests. |
 | `full` | The API preset plus a multi-stage Dockerfile and GitHub Actions CI. |
 
 Docker and CI can also be turned on individually with `--docker` and `--ci`, regardless of the preset. JavaScript projects run natively as ES modules. TypeScript projects use strict NodeNext settings, emit JavaScript to `dist/`, and use `.js` suffixes for relative imports in source.
+
+### Request logging
+
+Every starter writes one plain-text line when a request arrives and another when the response finishes. Columns are space-separated: UTC timestamp, event, request UUID, HTTP method, and path. The completion line adds HTTP status and duration. The same UUID is returned in `X-Request-Id`. If the connection closes early, the second line is `request.aborted`, with `-` as the status if headers were never sent.
+
+```text
+2026-12-15T13:45:23.000Z request.received 0b9a00b6-d571-4d45-918e-7c0f50a917c8 GET /health
+2026-12-15T13:45:23.004Z request.completed 0b9a00b6-d571-4d45-918e-7c0f50a917c8 GET /health 200 4ms
+```
+
+In a terminal, incoming requests are bright orange (bright yellow on basic-color terminals), responses below HTTP 400 are green, and HTTP 4xx/5xx responses and disconnects are red. Redirected or piped logs stay uncolored. Set `NO_COLOR=1` to disable color in a terminal.
+
+Query strings, request headers, and bodies are not logged. In `NODE_ENV=test`, log output is suppressed but responses still include the request ID.
 
 ### Generated project tree
 
@@ -81,6 +134,7 @@ my-service/
 │   └── utils/
 │       ├── asynHandler.ts
 │       ├── error.ts
+│       ├── requestLogger.ts
 │       └── shutdown.ts
 ├── test/
 │   ├── echo.test.js

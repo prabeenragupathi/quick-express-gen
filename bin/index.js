@@ -4,7 +4,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { presets, resolveFeatures } from "../src/features/presets.js";
 
+const addUsage = `Usage: npx create-xpress add <module-name> [--dry-run]
+
+Run from the generated project root. Creates and registers a CRUD module.
+  --dry-run     Preview files and registration without writing
+  -h, --help   Show this help`;
+
 const usage = `Usage: npx create-xpress [project-name] [options]
+       npx create-xpress add <module-name> [--dry-run]
 
 Use . as the project name to scaffold in the current directory.
 
@@ -107,9 +114,55 @@ async function main() {
   }
 
   const { parseArgs } = await import("node:util");
+  const args = process.argv.slice(2);
+  if (args[0] === "add") {
+    const { values, positionals } = parseArgs({
+      args: args.slice(1),
+      allowPositionals: true,
+      options: {
+        "dry-run": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
+    });
+    if (values.help) {
+      console.log(addUsage);
+      return;
+    }
+    if (positionals.length !== 1) throw new Error(addUsage);
+    const { addModule } = await import("../src/addModule.js");
+    const controller = new AbortController();
+    let interruption;
+    const interrupt = (code) => {
+      interruption ??= code;
+      controller.abort(new Error("Module generation interrupted."));
+    };
+    const onInt = () => interrupt(130);
+    const onTerm = () => interrupt(143);
+    process.on("SIGINT", onInt);
+    process.on("SIGTERM", onTerm);
+    try {
+      const result = await addModule({
+        name: positionals[0],
+        dryRun: values["dry-run"],
+        signal: controller.signal,
+      });
+      console.log(
+        `${values["dry-run"] ? "Dry run: would add" : "Added"} CRUD module at ${result.route}`,
+      );
+      for (const file of result.files) console.log(`  + ${file}`);
+      console.log(`  ~ ${result.registry}`);
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = interruption ?? 1;
+    } finally {
+      process.off("SIGINT", onInt);
+      process.off("SIGTERM", onTerm);
+    }
+    return;
+  }
   let cli;
   try {
-    cli = parseCli(process.argv.slice(2), parseArgs);
+    cli = parseCli(args, parseArgs);
     resolveFeatures(cli);
   } catch (error) {
     console.error(`${error.message}\nRun create-xpress --help for usage.`);

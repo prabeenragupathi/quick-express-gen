@@ -158,7 +158,8 @@ async function planProject({
     )
     .replace(
       "/* @xpress:middleware */",
-      api?.middleware ?? "app.use(cors());\napp.use(express.json());",
+      api?.middleware ??
+        'app.use(cors({ exposedHeaders: ["X-Request-Id"] }));\napp.use(express.json());',
     );
   const delivery =
     features.docker || features.ci
@@ -186,9 +187,13 @@ async function planProject({
   const entries = [
     copy(".gitignore", path.join(rootDir, "gitignore")),
     [`src/app.${ext}`, { contents: app }],
+    copy(
+      `src/modules/index.${ext}`,
+      path.join(templatesDir, "modules.index.js.template"),
+    ),
     copy(`src/server.${ext}`, path.join(templateDir, `server.${ext}`)),
     copy(`src/config/env.${ext}`, path.join(templateDir, `env.${ext}`)),
-    ...["error", "asynHandler", "shutdown"].map((name) =>
+    ...["error", "asynHandler", "shutdown", "requestLogger"].map((name) =>
       copy(
         `src/utils/${name}.${ext}`,
         path.join(templatesDir, "utils", `${name}.${ext}`),

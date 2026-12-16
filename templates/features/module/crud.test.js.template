@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+
+process.env.NODE_ENV = "test";
+const { default: app } = await import("__APP_PATH__");
+let server;
+let collection;
+
+before(async () => {
+  await new Promise((resolve, reject) => {
+    server = app.listen(0, "127.0.0.1", resolve);
+    server.once("error", reject);
+  });
+  collection = `http://127.0.0.1:${server.address().port}/api/v1/__MODULE_NAME__`;
+});
+
+after(async () => {
+  if (server?.listening) await new Promise((resolve) => server.close(resolve));
+});
+
+function sendJson(url, method, body) {
+  return fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function expectJsonError(response, status) {
+  assert.equal(response.status, status);
+  assert.match(response.headers.get("content-type"), /^application\/json\b/);
+  const body = await response.json();
+  assert.deepEqual(Object.keys(body), ["error"]);
+  assert.equal(typeof body.error, "string");
+  assert.ok(body.error);
+}
+
+test("__MODULE_NAME__ supports the full CRUD lifecycle", async () => {
+  const empty = await fetch(collection);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), []);
+
+  const input = { name: "Example", value: "Initial value" };
+  const created = await sendJson(collection, "POST", input);
+  assert.equal(created.status, 201);
+  const item = await created.json();
+  assert.match(item.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+  assert.deepEqual(item, { ...input, id: item.id });
+  const url = `${collection}/${item.id}`;
+
+  const listed = await fetch(collection);
+  assert.equal(listed.status, 200);
+  assert.deepEqual(await listed.json(), [item]);
+
+  const fetched = await fetch(url);
+  assert.equal(fetched.status, 200);
+  assert.deepEqual(await fetched.json(), item);
+
+  await expectJsonError(await sendJson(url, "PUT", { name: "Incomplete replacement" }), 400);
+  const unchanged = await fetch(url);
+  assert.equal(unchanged.status, 200);
+  assert.deepEqual(await unchanged.json(), item);
+
+  const replacement = { name: "Updated", value: "" };
+  const replaced = await sendJson(url, "PUT", replacement);
+  assert.equal(replaced.status, 200);
+  assert.deepEqual(await replaced.json(), { ...replacement, id: item.id });
+
+  await expectJsonError(await sendJson(url, "PATCH", replacement), 404);
+  const removed = await fetch(url, { method: "DELETE" });
+  assert.equal(removed.status, 204);
+  assert.equal(await removed.text(), "");
+
+  await expectJsonError(await fetch(url), 404);
+  await expectJsonError(await sendJson(url, "PUT", replacement), 404);
+  await expectJsonError(await fetch(url, { method: "DELETE" }), 404);
+
+  const remaining = await fetch(collection);
+  assert.equal(remaining.status, 200);
+  assert.deepEqual(await remaining.json(), []);
+});
+
+test("__MODULE_NAME__ rejects invalid POST bodies as JSON errors", async () => {
+  for (const input of [null, [], { name: " \t", value: "valid" }, { name: "Valid", value: 42 }]) {
+    await expectJsonError(await sendJson(collection, "POST", input), 400);
+  }
+
+  const malformed = await fetch(collection, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: '{"name":',
+  });
+  await expectJsonError(malformed, 400);
+});

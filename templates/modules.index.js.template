@@ -1,0 +1,9 @@
+import { Router } from "express";
+import statusRouter from "../routes/status.routes.js";
+// create-xpress:module-imports
+
+const moduleRouter = Router();
+moduleRouter.use(statusRouter);
+// create-xpress:module-routes
+
+export default moduleRouter;

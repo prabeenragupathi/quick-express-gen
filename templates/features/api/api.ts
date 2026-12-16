@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
 import cors from "cors";
 import express, { type Application, type NextFunction, type Request, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
-import { pinoHttp } from "pino-http";
 import { z } from "zod";
 import { AppError } from "./utils/error.js";
 
@@ -59,19 +57,6 @@ const openApi = {
 export function configureApi(app: Application): void {
   const allowedOrigins = new Set(process.env.CORS_ORIGINS?.split(",").map((origin) => origin.trim()).filter(Boolean));
 
-  app.use(pinoHttp({
-    ...(process.env.NODE_ENV === "test" && { level: "silent" }),
-    genReqId(_req, res) {
-      const id = randomUUID();
-      res.setHeader("X-Request-Id", id);
-      return id;
-    },
-    // Log the path and status, not query strings, headers, or bodies.
-    serializers: {
-      req: ({ id, method, url }) => ({ id, method, path: url?.split("?", 1)[0] }),
-      res: ({ statusCode }) => ({ statusCode }),
-    },
-  }));
   app.use(helmet());
   app.use(cors({
     origin: (origin, callback) => callback(null, origin !== undefined && allowedOrigins.has(origin)),

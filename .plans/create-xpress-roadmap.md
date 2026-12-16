@@ -56,7 +56,8 @@ Compose optional features from shared modules rather than duplicating whole temp
 
 ## Phase 6: Evaluate longer-term ideas
 
-- [ ] Add an `add` command to extend existing projects, such as `npx create-xpress add prisma`.
+- [x] Add a shared module router and `npx create-xpress add settings` for JS/TS CRUD modules, with PUT replacement, tests, and a no-write preview.
+- [ ] Consider other add-ons (for example, a database integration).
 - [ ] Explore remote and community templates with explicit trust boundaries.
 - [ ] Consider a preferences file for saved defaults and strictly opt-in, anonymous telemetry.
 - [ ] Evaluate Fastify or Hono variants only if users want them.

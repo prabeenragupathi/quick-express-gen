@@ -115,7 +115,71 @@ async function checkHealth(cwd, entry) {
       "Expected GET /health to return HTTP 200",
     );
     assert.deepEqual(await response.json(), { status: "ok" });
-    console.log(`GET /health passed on port ${port}`);
+    const missing = await fetch(
+      `http://127.0.0.1:${port}/not-found?secret=hidden`,
+      {
+        signal: deadline,
+        headers: { "X-Request-Id": "untrusted" },
+      },
+    );
+    assert.equal(missing.status, 404);
+    await missing.text();
+    const ids = [
+      response.headers.get("x-request-id"),
+      missing.headers.get("x-request-id"),
+    ];
+    assert.notEqual(ids[0], ids[1]);
+    let records;
+    do {
+      deadline.throwIfAborted();
+      if (failure) throw failure;
+      records = stdout
+        .split("\n")
+        .slice(0, -1)
+        .filter((line) =>
+          /^\S+ request\.(received|completed|aborted) /.test(line),
+        )
+        .map((line) => {
+          const [timestamp, event, requestId, method, path, status, duration] =
+            line.trimEnd().split(" ");
+          return {
+            timestamp,
+            event,
+            requestId,
+            method,
+            path,
+            status,
+            duration,
+          };
+        });
+      if (records.length < 4) await delay(50, undefined, { signal: deadline });
+    } while (records.length < 4);
+    for (const [index, id] of ids.entries()) {
+      assert.match(
+        id,
+        /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
+      );
+      const [received, completed, ...duplicates] = records.filter(
+        (record) => record.requestId === id,
+      );
+      assert.equal(duplicates.length, 0);
+      assert.equal(received.event, "request.received");
+      assert.equal(completed.event, "request.completed");
+      assert.equal(received.status, undefined);
+      assert.equal(completed.status, index === 0 ? "200" : "404");
+      assert.match(completed.duration, /^\d+ms$/);
+      for (const record of [received, completed]) {
+        assert.equal(record.method, "GET");
+        assert.equal(record.path, index === 0 ? "/health" : "/not-found");
+        assert.equal(
+          new Date(record.timestamp).toISOString(),
+          record.timestamp,
+        );
+      }
+    }
+    console.log(
+      `GET /health and correlated request logs passed on port ${port}`,
+    );
   } catch (error) {
     throw new Error(
       `Health check failed in ${cwd}: ${error.message}\nServer output:\n${output || "(none)"}`,
@@ -159,6 +223,11 @@ async function smokeProject(cli, root, language, preset) {
     root,
   );
 
+  await run(cli, ["add", "settings", "--dry-run"], cwd);
+  await checkFiles(cwd, [], [`src/modules/settings/index.${language}`]);
+  await run(cli, ["add", "settings"], cwd);
+  await run(cli, ["add", "user-preferences"], cwd);
+
   const apiAndDelivery = [
     "src/api.ts",
     "test/echo.test.js",
@@ -180,6 +249,11 @@ async function smokeProject(cli, root, language, preset) {
       `src/server.${language}`,
       `src/config/env.${language}`,
       `src/routes/status.routes.${language}`,
+      `src/modules/index.${language}`,
+      `src/modules/settings/index.${language}`,
+      `src/modules/user-preferences/index.${language}`,
+      "test/settings.crud.test.js",
+      "test/user-preferences.crud.test.js",
       "test/status.test.js",
       ...(isTS ? ["tsconfig.json"] : []),
       ...(isFull ? apiAndDelivery : []),
