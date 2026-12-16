@@ -12,15 +12,6 @@ const rootDir = path.resolve(
   "..",
 );
 const templatesDir = path.join(rootDir, "templates");
-const folders = [
-  "routes",
-  "controllers",
-  "models",
-  "middlewares",
-  "config",
-  "services",
-  "utils",
-];
 
 export class DestinationExistsError extends Error {
   constructor(projectPath, options) {
@@ -199,14 +190,14 @@ async function planProject({
         path.join(templatesDir, "utils", `${name}.${ext}`),
       ),
     ),
-    ...[
-      ["routes", "status.routes"],
-      ["controllers", "status.controller"],
-      ["services", "status.service"],
-    ].map(([folder, name]) =>
+    copy(
+      `src/modules/status/index.${ext}`,
+      path.join(templatesDir, "features", "base", "status.index.js.template"),
+    ),
+    ...["routes", "controller", "service"].map((kind) =>
       copy(
-        `src/${folder}/${name}.${ext}`,
-        path.join(templatesDir, "features", "base", `${name}.${ext}`),
+        `src/modules/status/status.${kind}.${ext}`,
+        path.join(templatesDir, "features", "base", `status.${kind}.${ext}`),
       ),
     ),
     [".env", { contents: env }],
@@ -336,10 +327,6 @@ export async function createApp(
       await fs.mkdir(path.join(projectPath, directory));
       directories.add(directory);
     };
-    for (const folder of isTS ? [...folders, "types"] : folders) {
-      await makeDirectory(`src/${folder}`);
-    }
-
     for (const [destination, { source, contents }] of entries) {
       signal?.throwIfAborted();
       await makeDirectory(path.posix.dirname(destination));

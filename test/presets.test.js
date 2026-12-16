@@ -41,6 +41,21 @@ for (const language of ["js", "ts"]) {
             .join("/"),
         );
       assert.deepEqual(files.sort(), result.files.toSorted());
+      for (const name of [
+        "index",
+        "status.routes",
+        "status.controller",
+        "status.service",
+      ]) {
+        assert.ok(files.includes(`src/modules/status/${name}.${language}`));
+      }
+      assert.deepEqual(
+        (await readdir(path.join(projectName, "src"), { withFileTypes: true }))
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name)
+          .sort(),
+        ["config", "modules", "utils"],
+      );
       const manifest = JSON.parse(
         await readFile(path.join(projectName, "package.json"), "utf8"),
       );

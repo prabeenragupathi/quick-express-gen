@@ -1,0 +1,2 @@
+export { default } from "./status.routes.js";
+export { statusController } from "./status.controller.js";

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import statusRouter from "../routes/status.routes.js";
+import statusRouter from "./status/index.js";
 // create-xpress:module-imports
 
 const moduleRouter = Router();

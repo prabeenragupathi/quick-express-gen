@@ -1,4 +1,4 @@
-import { getStatus } from "../services/status.service.js";
+import { getStatus } from "./status.service.js";
 
 export function statusController(_req, res) {
   res.json(getStatus());

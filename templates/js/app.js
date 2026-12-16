@@ -1,7 +1,7 @@
 import express from "express";
 /* @xpress:middleware-import */
 import { requestLogger } from "./utils/requestLogger.js";
-import { statusController } from "./controllers/status.controller.js";
+import { statusController } from "./modules/status/index.js";
 import moduleRouter from "./modules/index.js";
 import { errorHandler, notFoundHandler } from "./utils/error.js";
 

@@ -128,9 +128,13 @@ my-service/
 │   ├── app.ts
 │   ├── server.ts
 │   ├── config/env.ts
-│   ├── controllers/status.controller.ts
-│   ├── routes/status.routes.ts
-│   ├── services/status.service.ts
+│   ├── modules/
+│   │   ├── index.ts
+│   │   └── status/
+│   │       ├── index.ts
+│   │       ├── status.controller.ts
+│   │       ├── status.routes.ts
+│   │       └── status.service.ts
 │   └── utils/
 │       ├── asynHandler.ts
 │       ├── error.ts
@@ -150,6 +154,8 @@ my-service/
 ├── package.json
 └── tsconfig.json
 ```
+
+The built-in status feature and modules created with `add` keep their router, controller, and service together under `src/modules/`. There are no shared top-level routes, controllers, or services folders.
 
 The JavaScript variant uses `.js` source files and has no `tsconfig.json`. The `minimal` preset omits `src/api.*` and the echo tests. `app` exports the Express application so tests can import it without binding a port; `server` starts the HTTP listener and installs shutdown handlers. To add endpoints, mount routers before the shared JSON 404 and error handlers.
 
