@@ -1,6 +1,6 @@
 {
   "name": "create-xpress",
-  "version": "7.1.1",
+  "version": "8.0.0",
   "description": "Scaffold JavaScript or TypeScript Express servers with composable API, Docker, and CI presets.",
   "repository": {
     "type": "git",
@@ -14,7 +14,12 @@
   "bin": {
     "create-xpress": "./bin/index.js"
   },
-  "files": ["bin", "src", "templates", "gitignore"],
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "gitignore"
+  ],
   "engines": {
     "node": ">=22.12.0"
   },

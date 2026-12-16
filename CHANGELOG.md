@@ -1,6 +1,18 @@
 # Changelog
 
-All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
+All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
+
+## [8.0.0](https://github.com/prabeenragupathi/quick-express-gen/compare/v7.1.0...v8.0.0) (2026-12-16)
+
+### Features
+
+* add scaffold presets and production starter defaults ([62673c4](https://github.com/prabeenragupathi/quick-express-gen/commit/62673c46ede9ea4b89415589fcd61c40e3f1175c))
+* organize the status scaffold as a feature module ([22d3de2](https://github.com/prabeenragupathi/quick-express-gen/commit/22d3de227f954822855575ed9971f4d23f040fe6))
+* scaffold CRUD modules and color request logs ([f6147fc](https://github.com/prabeenragupathi/quick-express-gen/commit/f6147fc09a422a58c3a02e2151119e84d0231999))
+
+### Bug Fixes
+
+* make Express scaffolding safe and modernize starters ([97f475c](https://github.com/prabeenragupathi/quick-express-gen/commit/97f475c2e4e448ba65e51a0f3b93a517c0b41dcc))
 
 ### [7.1.1](https://github.com/prabeenragupathi/quick-express-gen/compare/v7.1.0...v7.1.1) (2026-05-08)
 
