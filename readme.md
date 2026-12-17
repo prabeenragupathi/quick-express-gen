@@ -1,33 +1,63 @@
 # Create Xpress
 
-`create-xpress` scaffolds an Express server in JavaScript or TypeScript. Start with a small server, add a validated API, or generate a project with Docker and GitHub Actions CI.
+`create-xpress` generates JavaScript and TypeScript Express projects. Choose a [starter preset](#starter-presets), then add feature modules with `create-xpress add`. Each module keeps its router, controller, and service together.
+
+This README describes the 8.0.0 checkout. The [npm package](https://www.npmjs.com/package/create-xpress) may be on an earlier release. Run `create-xpress --version` before trying the examples.
 
 ## Quick start
 
-Use Node.js **22.12.0 or newer**. The selected package manager must be on your `PATH` to install dependencies, and Git is needed only if you opt to initialize a repository.
+The 8.x CLI requires **Node.js 22.12.0 or newer**. Use npm for the examples below. If you select another package manager, install it and follow the commands the CLI prints. Git is required only when Git initialization is enabled.
+
+### Install the CLI
+
+Install the published package to use `create-xpress` from any directory:
 
 ```sh
-npx create-xpress my-api
+npm install -g create-xpress
+create-xpress --version
+```
+
+You can also run the published CLI without a global install: `npx create-xpress --version`. If npm resolves an earlier release, test the examples from a clone of this repository:
+
+```sh
+npm ci
+npm link
+create-xpress --version
+```
+
+Run those commands from the repository root. The link points to your checkout. To remove it, run `npm unlink -g create-xpress`.
+
+If PowerShell cannot find `create-xpress`, add npm's global command folder to the current session's `PATH`, then try again:
+
+```powershell
+$env:Path = "$(npm prefix -g);$env:Path"
+create-xpress --version
+```
+
+### Generate and run a project
+
+```sh
+create-xpress my-api --template api --language ts --package-manager npm --no-git --yes
 cd my-api
 npm run dev
 ```
 
-Open <http://localhost:3000/> for the starter response or <http://localhost:3000/health> for `{"status":"ok"}`. If you selected a package manager other than npm, follow the commands printed by the generator (for example, `pnpm run dev`).
+Open <http://localhost:3000/health>. The server returns `{"status":"ok"}`. Run [the module example](#add-a-crud-module) from the generated directory.
 
 ```sh
 # Generate a TypeScript API without prompts; install with pnpm
-npx create-xpress my-api --template api --language ts --package-manager pnpm --yes
+create-xpress my-api --template api --language ts --package-manager pnpm --yes
 
 # Generate a JavaScript API with Docker but without CI
-npx create-xpress my-service --template full --no-ci --yes
+create-xpress my-service --template full --no-ci --yes
 
 # Generate files in the current directory, which must be empty
-npx create-xpress . --no-install --no-git --yes
+create-xpress . --no-install --no-git --yes
 ```
 
 ### Terminal demo: preview the scaffold
 
-This excerpt is from a checkout of the generator. The path and file list are shortened; use `npx create-xpress` instead of `node bin/index.js` when running the published CLI.
+This excerpt is from a checkout of the generator. The path and file list are shortened.
 
 ```text
 > node bin/index.js xpress-demo --template api --language ts --package-manager npm --dry-run --no-install --no-git
@@ -58,8 +88,8 @@ Next steps after scaffolding:
 From the root of a generated project, run:
 
 ```sh
-npx create-xpress add settings --dry-run
-npx create-xpress add settings
+create-xpress add settings --dry-run
+create-xpress add settings
 npm test
 ```
 
@@ -162,8 +192,11 @@ The JavaScript variant uses `.js` source files and has no `tsconfig.json`. The `
 ## CLI reference
 
 ```text
-npx create-xpress [project-name] [options]
+create-xpress [project-name] [options]
+create-xpress add <module-name> [--dry-run]
 ```
+
+Starter options apply to the first command. `add` accepts `--dry-run` and `-h` / `--help`. Module names start with a lowercase letter and use lowercase letters, digits, and single hyphens between segments. The CLI rejects names longer than 64 characters, reserved names such as `status` and `echo`, and duplicates.
 
 | Option | Behavior |
 | --- | --- |
